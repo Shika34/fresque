@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "Model.js" as Model
 
@@ -33,8 +34,8 @@ Panel {
   property bool working: false
   property string notice: ""
 
-  readonly property color contentForeground: bar ? bar.foreground : Color.foreground
-  readonly property string contentFontFamily: bar ? bar.fontFamily : Style.font.family
+  readonly property color contentForeground: (bar && bar.foreground !== undefined) ? bar.foreground : Commons.Color.foreground
+  readonly property string contentFontFamily: (bar && bar.fontFamily) ? bar.fontFamily : Style.font.family
 
   readonly property int rotateMinutes: {
     var m = Number(config.rotateMinutes)
@@ -42,19 +43,15 @@ Panel {
   }
   readonly property var themesMap: config.themes ? config.themes : ({})
   readonly property var sourcesMap: config.sources ? config.sources : ({})
-  readonly property bool favoritesOnly: info.favoritesOnly === true || config.favoritesOnly === true
+  readonly property bool favoritesOnly: config.favoritesOnly !== undefined ? config.favoritesOnly === true : info.favoritesOnly === true
   readonly property bool isFavorite: info.isFavorite === true
   readonly property int favoriteCount: Number(info.favorites) || 0
   readonly property string sourceName: Model.sourceLabel(current.source || "")
   readonly property string creditText: Model.singleLine(current.credit || "", 120)
   readonly property string resolutionText: Model.formatSize(current.width, current.height)
-  readonly property string dueText: Model.dueLabel(current.appliedAt, current.retryAt, rotateMinutes)
-  // Labels are read from a property rather than through a translation call:
-  // Model.js is a plain library, so calling into it leaves QML nothing to
-  // watch and a label keeps the language it was born with. Reading a property
-  // keeps the whole panel in step with the chosen language.
   readonly property string langKey: Model.localeKey(config.language || "auto")
   readonly property var strings: Model.stringsFor(langKey)
+  readonly property string dueText: Model.dueLabel(current.appliedAt, current.retryAt, rotateMinutes, langKey)
 
   readonly property string favoritesLabel: strings.favorites + (favoriteCount > 0 ? " (" + favoriteCount + ")" : "")
   readonly property int sourcesOn: Number(info.sourcesOn) || 0
@@ -80,6 +77,7 @@ Panel {
   }
 
   function open() {
+    if (!working) notice = ""
     root.reload()
     root.runStatus()
     root.controller.show()
@@ -158,8 +156,17 @@ Panel {
     runConfig("favoritesOnly", favoritesOnly ? "false" : "true")
   }
 
+  property var configQueue: []
+
   function runConfig(key, value) {
-    configProcess.command = [root.cliPath, "config", "set", key, value]
+    configQueue.push([key, value])
+    drainConfigQueue()
+  }
+
+  function drainConfigQueue() {
+    if (configProcess.running || configQueue.length === 0) return
+    var next = configQueue.shift()
+    configProcess.command = [root.cliPath, "config", "set", next[0], next[1]]
     configProcess.running = true
   }
 
@@ -172,18 +179,21 @@ Panel {
   }
 
   function nextWallpaper() {
+    if (root.noSources) return
     runAction("next")
   }
 
   // The one gesture that teaches the rotation something: the picture on screen
   // is blocked and replaced, so it never comes back.
   function skipWallpaper() {
+    if (root.noSources) return
     runAction("skip")
   }
 
   // Favorites are moved, not copied: one file, one place, and the pruning
   // code never looks in that folder.
   function toggleFavorite() {
+    if (!root.current.path) return
     runAction(isFavorite ? "unfavorite" : "favorite")
   }
 
@@ -222,6 +232,7 @@ Panel {
     onExited: {
       root.reload()
       root.runStatus()
+      root.drainConfigQueue()
     }
   }
 
@@ -319,6 +330,7 @@ Panel {
             anchors.centerIn: parent
             visible: hero.status !== Image.Ready
             text: root.working ? strings.loading + "..." : strings.empty
+            textFormat: Text.PlainText
             color: root.contentForeground
             opacity: 0.6
             font.family: root.contentFontFamily
@@ -347,6 +359,7 @@ Panel {
 
             Text {
               text: root.resolutionText
+              textFormat: Text.PlainText
               visible: text !== ""
               color: root.contentForeground
               opacity: 0.55
@@ -356,7 +369,8 @@ Panel {
             }
 
             Text {
-              text: Model.themeLabel(root.current.theme || "")
+              text: Model.themeLabel(root.current.theme || "", root.langKey)
+              textFormat: Text.PlainText
               visible: text !== ""
               color: root.contentForeground
               opacity: 0.55
@@ -386,8 +400,9 @@ Panel {
           Text {
             width: parent.width
             text: root.statusText
+            textFormat: Text.PlainText
             color: root.statusAlert
-              ? Style.hoverStateColor(root.contentForeground, Color.accent)
+              ? Style.hoverStateColor(root.contentForeground, Commons.Color.accent)
               : root.contentForeground
             opacity: root.statusAlert ? 1 : 0.45
             horizontalAlignment: Text.AlignLeft
@@ -426,17 +441,18 @@ Panel {
                 height: Style.space(24)
                 radius: Style.space(4)
                 color: active
-                  ? Style.hoverFillFor(root.contentForeground, Color.accent)
-                  : (intervalMouse.containsMouse ? Style.hoverFillFor(root.contentForeground, Color.accent) : "transparent")
+                  ? Style.hoverFillFor(root.contentForeground, Commons.Color.accent)
+                  : (intervalMouse.containsMouse ? Style.hoverFillFor(root.contentForeground, Commons.Color.accent) : "transparent")
                 border.width: 1
                 border.color: Qt.rgba(root.contentForeground.r, root.contentForeground.g, root.contentForeground.b, active ? 0.5 : 0.18)
 
                 Text {
                   id: intervalLabel
                   anchors.centerIn: parent
-                  text: Model.intervalLabel(modelData)
+                  text: Model.intervalLabel(modelData, root.langKey)
+                  textFormat: Text.PlainText
                   color: active
-                    ? Style.selectedStateColor(root.contentForeground, Color.accent)
+                    ? Style.selectedStateColor(root.contentForeground, Commons.Color.accent)
                     : root.contentForeground
                   opacity: active ? 1 : 0.75
                   font.family: root.contentFontFamily
@@ -486,17 +502,18 @@ Panel {
                 height: Style.space(24)
                 radius: Style.space(4)
                 color: active
-                  ? Style.hoverFillFor(root.contentForeground, Color.accent)
-                  : (themeMouse.containsMouse ? Style.hoverFillFor(root.contentForeground, Color.accent) : "transparent")
+                  ? Style.hoverFillFor(root.contentForeground, Commons.Color.accent)
+                  : (themeMouse.containsMouse ? Style.hoverFillFor(root.contentForeground, Commons.Color.accent) : "transparent")
                 border.width: 1
                 border.color: Qt.rgba(root.contentForeground.r, root.contentForeground.g, root.contentForeground.b, active ? 0.5 : 0.18)
 
                 Text {
                   id: themeLabelText
                   anchors.centerIn: parent
-                  text: Model.themeLabel(modelData.id)
+                  text: Model.themeLabel(modelData.id, root.langKey)
+                  textFormat: Text.PlainText
                   color: active
-                    ? Style.selectedStateColor(root.contentForeground, Color.accent)
+                    ? Style.selectedStateColor(root.contentForeground, Commons.Color.accent)
                     : root.contentForeground
                   opacity: active ? 1 : 0.5
                   font.family: root.contentFontFamily
@@ -547,8 +564,8 @@ Panel {
                 height: Style.space(24)
                 radius: Style.space(4)
                 color: on && usable
-                  ? Style.hoverFillFor(root.contentForeground, Color.accent)
-                  : (sourceChipMouse.containsMouse ? Style.hoverFillFor(root.contentForeground, Color.accent) : "transparent")
+                  ? Style.hoverFillFor(root.contentForeground, Commons.Color.accent)
+                  : (sourceChipMouse.containsMouse ? Style.hoverFillFor(root.contentForeground, Commons.Color.accent) : "transparent")
                 border.width: 1
                 border.color: Qt.rgba(root.contentForeground.r, root.contentForeground.g, root.contentForeground.b, on && usable ? 0.5 : 0.15)
 
@@ -556,8 +573,9 @@ Panel {
                   id: sourceLabelText
                   anchors.centerIn: parent
                   text: modelData.label
+                  textFormat: Text.PlainText
                   color: on && usable
-                    ? Style.selectedStateColor(root.contentForeground, Color.accent)
+                    ? Style.selectedStateColor(root.contentForeground, Commons.Color.accent)
                     : root.contentForeground
                   opacity: on ? (usable ? 1 : 0.35) : 0.5
                   font.family: root.contentFontFamily
@@ -600,8 +618,8 @@ Panel {
               height: Style.space(24)
               radius: Style.space(4)
               color: root.favoritesOnly
-                ? Style.hoverFillFor(root.contentForeground, Color.accent)
-                : (onlyFavoritesMouse.containsMouse ? Style.hoverFillFor(root.contentForeground, Color.accent) : "transparent")
+                ? Style.hoverFillFor(root.contentForeground, Commons.Color.accent)
+                : (onlyFavoritesMouse.containsMouse ? Style.hoverFillFor(root.contentForeground, Commons.Color.accent) : "transparent")
               border.width: 1
               border.color: Qt.rgba(root.contentForeground.r, root.contentForeground.g, root.contentForeground.b, root.favoritesOnly ? 0.5 : 0.18)
 
@@ -610,7 +628,7 @@ Panel {
                 anchors.centerIn: parent
                 text: root.strings.onlyFavorites
                 color: root.favoritesOnly
-                  ? Style.selectedStateColor(root.contentForeground, Color.accent)
+                  ? Style.selectedStateColor(root.contentForeground, Commons.Color.accent)
                   : root.contentForeground
                 opacity: root.favoritesOnly ? 1 : 0.7
                 font.family: root.contentFontFamily
@@ -638,7 +656,7 @@ Panel {
             height: Style.space(30)
             radius: Style.space(5)
             color: nextMouse.containsMouse
-              ? Style.hoverFillFor(root.contentForeground, Color.accent)
+              ? Style.hoverFillFor(root.contentForeground, Commons.Color.accent)
               : Qt.rgba(root.contentForeground.r, root.contentForeground.g, root.contentForeground.b, 0.1)
             border.width: 1
             border.color: Qt.rgba(root.contentForeground.r, root.contentForeground.g, root.contentForeground.b, 0.35)
@@ -668,7 +686,7 @@ Panel {
             height: Style.space(30)
             radius: Style.space(5)
             color: skipMouse.containsMouse
-              ? Style.hoverFillFor(root.contentForeground, Color.accent)
+              ? Style.hoverFillFor(root.contentForeground, Commons.Color.accent)
               : "transparent"
             border.width: 1
             border.color: Qt.rgba(root.contentForeground.r, root.contentForeground.g, root.contentForeground.b, 0.25)
@@ -698,7 +716,7 @@ Panel {
             height: Style.space(30)
             radius: Style.space(5)
             color: favoriteMouse.containsMouse
-              ? Style.hoverFillFor(root.contentForeground, Color.accent)
+              ? Style.hoverFillFor(root.contentForeground, Commons.Color.accent)
               : "transparent"
             border.width: 1
             border.color: Qt.rgba(root.contentForeground.r, root.contentForeground.g, root.contentForeground.b, root.isFavorite ? 0.5 : 0.25)
@@ -708,7 +726,7 @@ Panel {
               anchors.centerIn: parent
               text: root.isFavorite ? root.strings.unfavorite : root.strings.favorite
               color: root.isFavorite
-                ? Style.selectedStateColor(root.contentForeground, Color.accent)
+                ? Style.selectedStateColor(root.contentForeground, Commons.Color.accent)
                 : root.contentForeground
               opacity: 0.85
               font.family: root.contentFontFamily
@@ -719,7 +737,7 @@ Panel {
               id: favoriteMouse
               anchors.fill: parent
               hoverEnabled: true
-              enabled: !root.working
+              enabled: !root.working && !!root.current.path
               cursorShape: Qt.PointingHandCursor
               onClicked: root.toggleFavorite()
             }
@@ -730,6 +748,7 @@ Panel {
         Text {
           width: parent.width
           text: root.footerText
+          textFormat: Text.PlainText
           color: root.contentForeground
           opacity: 0.35
           horizontalAlignment: Text.AlignLeft

@@ -518,8 +518,8 @@ function stringsFor(code) {
   return STRINGS[localeKey(code)] || STRINGS.en
 }
 
-function t(key, values) {
-  var table = STRINGS[localeKey()] || STRINGS.en
+function t(key, values, lang) {
+  var table = STRINGS[localeKey(lang)] || STRINGS.en
   var text = table[key]
   if (text === undefined) text = STRINGS.en[key]
   if (text === undefined) return key
@@ -566,21 +566,21 @@ function sourceLabel(id) {
   return id === "" ? "" : singleLine(id, 24)
 }
 
-function themeLabel(id) {
-  if (id === "any") return t("anyTheme")
+function themeLabel(id, lang) {
+  if (id === "any") return t("anyTheme", null, lang)
   for (var i = 0; i < THEMES.length; i++)
-    if (THEMES[i].id === id) return t("theme_" + THEMES[i].id)
+    if (THEMES[i].id === id) return t("theme_" + THEMES[i].id, null, lang)
   return ""
 }
 
 // The panel shows a number of minutes; the wording around that number comes
 // from the language, so a new interval needs no new translation.
-function intervalLabel(minutes) {
+function intervalLabel(minutes, lang) {
   var m = Number(minutes) || 0
-  if (m <= 0) return t("off")
-  if (m < 60) return t("minUnit", { n: m })
-  if (m < 1440) return t("hourUnit", { n: Math.round(m / 60) })
-  return t("dayUnit")
+  if (m <= 0) return t("off", null, lang)
+  if (m < 60) return t("minUnit", { n: m }, lang)
+  if (m < 1440) return t("hourUnit", { n: Math.round(m / 60) }, lang)
+  return t("dayUnit", null, lang)
 }
 
 function isKnownInterval(minutes) {
@@ -600,11 +600,12 @@ function countOn(map) {
 // source marked `any` cannot be filtered, so it only counts when every theme is
 // on, that is, when nothing is filtered at all.
 function sourceMatches(sourceId, themesMap) {
+  if (!themesMap || countOn(themesMap) === 0) return true
   for (var i = 0; i < SOURCES.length; i++) {
     if (SOURCES[i].id !== sourceId) continue
     var served = SOURCES[i].themes
     for (var j = 0; j < served.length; j++)
-      if (themesMap && themesMap[served[j]] === true) return true
+      if (themesMap[served[j]] === true) return true
     return false
   }
   return true
@@ -618,34 +619,35 @@ function formatSize(width, height) {
 
 // Human countdown to the next change. Kept here rather than in the panel so
 // the bar tooltip and the panel header cannot disagree.
-function dueLabel(appliedAt, retryAt, minutes, includePrefix) {
-  if (!(minutes > 0)) return t("offNotice")
+function dueLabel(appliedAt, retryAt, minutes, lang) {
+  if (!(minutes > 0)) return t("offNotice", null, lang)
   var interval = minutes * 60000
   var applied = Number(appliedAt) || 0
   var retry = Number(retryAt) || 0
   var due = applied > 0 ? applied + interval : 0
   if (retry > due) due = retry
-  if (!(due > 0)) return t("soon")
+  if (!(due > 0)) return t("soon", null, lang)
   var left = due - Date.now()
-  if (left <= 0) return t("soon")
+  if (left <= 0) return t("soon", null, lang)
   var mins = Math.round(left / 60000)
-  if (mins < 1) return t("soon")
-  if (mins < 60) return t("inMinutes", { n: mins })
+  if (mins < 1) return t("soon", null, lang)
+  if (mins < 60) return t("inMinutes", { n: mins }, lang)
   var hours = Math.floor(mins / 60)
-  if (hours < 24) return t("inHours", { n: hours })
+  if (hours < 24) return t("inHours", { n: hours }, lang)
   var days = Math.round(hours / 24)
-  return days <= 1 ? t("inOneDay") : t("inDays", { n: days })
+  return days <= 1 ? t("inOneDay", null, lang) : t("inDays", { n: days }, lang)
 }
 
 function barTooltip(state) {
-  if (state && state.lang) setLanguage(state.lang)
+  var lang = state && state.lang ? state.lang : undefined
+  if (lang) setLanguage(lang)
   var lines = []
   lines.push(state && state.source
     ? "Fresque, " + sourceLabel(state.source) + (state.resolution ? ", " + state.resolution : "")
     : "Fresque")
   if (state && state.credit) lines.push(singleLine(state.credit, 90))
-  lines.push(dueLabel(state ? state.appliedAt : 0, state ? state.retryAt : 0, state ? state.rotateMinutes : 0))
-  lines.push(t("closeHint"))
+  lines.push(dueLabel(state ? state.appliedAt : 0, state ? state.retryAt : 0, state ? state.rotateMinutes : 0, lang))
+  lines.push(t("closeHint", null, lang))
   return lines.join("\n")
 }
 

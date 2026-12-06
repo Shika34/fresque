@@ -42,7 +42,9 @@ BarWidget {
 
   function applyConfig(raw) {
     config = Model.parseJson(raw, {}, 65536)
-    Model.setLanguage(config.language || "auto")
+    var lang = config.language || "auto"
+    Model.setLanguage(lang)
+    langStamp = Model.localeKey(lang)
   }
 
   function applyCurrent(raw) {

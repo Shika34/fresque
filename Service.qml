@@ -114,7 +114,7 @@ Item {
   }
 
   function rotate() {
-    if (rotateProcess.running || freshInstall) return
+    if (rotateProcess.running || bootstrapProcess.running || freshInstall) return
     rotateProcess.command = [root.cliPath, "next"]
     rotateProcess.running = true
   }
@@ -157,7 +157,7 @@ Item {
   Timer {
     id: rotateTimer
     repeat: false
-    onTriggered: root.rotate()
+    onTriggered: root.reschedule()
   }
 
   Process {
