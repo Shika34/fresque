@@ -102,8 +102,8 @@ BarWidget {
     if ("hostWidget" in target) target.hostWidget = root
   }
 
-  implicitWidth: button.implicitWidth
-  implicitHeight: button.implicitHeight
+  implicitWidth: root.vertical ? Math.max(root.barSize, button.implicitWidth) : button.implicitWidth
+  implicitHeight: root.vertical ? button.implicitHeight : Math.max(root.barSize, button.implicitHeight)
 
   onBarChanged: injectPanel()
   onSettingsChanged: injectPanel()
@@ -160,8 +160,8 @@ BarWidget {
     text: "󰋩" // nf-md-wallpaper
     dimmed: root.working || !root.rotating
     tooltipText: root.tooltipText
-    horizontalMargin: 8.75
-    verticalPadding: 8.75
+    horizontalMargin: root.vertical ? 0 : 8.75
+    verticalPadding: root.vertical ? 8.75 : 6
 
     // Left click opens the panel, right click takes the next wallpaper.
     onPressed: function(b) {
